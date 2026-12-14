@@ -5,6 +5,7 @@ import (
 	"encoding/binary"
 	"errors"
 	"fmt"
+	"slices"
 	"sort"
 
 	"github.com/yadneshx17/grove-db/internal/types"
@@ -69,7 +70,7 @@ func New(nodeIDs []string, q int, n int) (*Ring, error) {
 		nodes:      nodes,
 	}
 
-	for i := 0; i < q; i++ {
+	for i := range q {
 		r.partitions[i] = Partition{
 			ID:      PartitionID(i),
 			OwnerID: nodes[i%len(nodes)], // round-robin
@@ -124,11 +125,11 @@ func (r *Ring) PreferenceList(key types.Key) ([]string, error) {
 	}
 
 	start := int(r.PartitionForKey(key))
-	seen := make(map[string]struct{}, r.N)
+	seen := make(map[string]struct{}, r.N) // Track already selected nodes to avoid duplicates.
 	out := make([]string, 0, r.N)
 
 	for i := 0; i < len(r.partitions) && len(out) < r.N; i++ {
-		idx := (start + i) % len(r.partitions)
+		idx := (start + i) % len(r.partitions) // Circular transversal over ring.
 		owner := r.partitions[idx].OwnerID
 		if _, ok := seen[owner]; ok {
 			continue
@@ -169,10 +170,9 @@ func (r *Ring) AddNode(nodeID string) error {
 	if nodeID == "" {
 		return errors.New("nodeID must not be empty")
 	}
-	for _, n := range r.nodes {
-		if n == nodeID {
-			return fmt.Errorf("duplicate nodeID: %s", nodeID)
-		}
+
+	if !slices.Contains(r.nodes, nodeID) {
+		return fmt.Errorf("duplicate nodeID: %s", nodeID)
 	}
 
 	r.nodes = append(r.nodes, nodeID)
