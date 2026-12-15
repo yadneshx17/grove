@@ -4,8 +4,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"testing"
 
+	"github.com/yadneshx17/grove-db/internal/handoff"
 	"github.com/yadneshx17/grove-db/internal/ring"
 
 	"github.com/yadneshx17/grove-db/internal/coordinator"
@@ -17,6 +19,7 @@ import (
 type testNode struct {
 	id    string
 	store *storage.Storage
+	hints *handoff.HintStore
 	coord *coordinator.Coordinator
 }
 
@@ -32,6 +35,14 @@ func (n *testNode) ReplicaPut(ctx context.Context, key types.Key, version types.
 func (n *testNode) ReplicaGet(ctx context.Context, key types.Key) ([]types.Version, error) {
 	return n.coord.ReplicaGet(ctx, key)
 }
+func (n *testNode) HintedPut(ctx context.Context, key types.Key, version types.Version, targetNodeID string) error {
+	// Mimic node behavior: store sloppy replica locally and record hint.
+	stored := types.Version{Value: version.Value, Clock: version.Clock.Clone()}
+	n.store.Put(key, stored)
+	n.hints.Add(handoff.HintItem{TargetNodeID: targetNodeID, Key: key, Version: stored})
+	fmt.Print(n.hints)
+	return nil
+}
 
 func newCluster(t *testing.T, ids []string, q, n, r, w int) map[string]*testNode {
 	t.Helper()
@@ -44,13 +55,13 @@ func newCluster(t *testing.T, ids []string, q, n, r, w int) map[string]*testNode
 	peers := make(map[string]coordinator.Peer, len(ids))
 	// create shells first so peers map can reference them
 	for _, id := range ids {
-		nodes[id] = &testNode{id: id, store: storage.NewStorage()}
+		nodes[id] = &testNode{id: id, store: storage.NewStorage(), hints: handoff.NewHintStore()}
 	}
 	for _, id := range ids {
 		peers[id] = nodes[id]
 	}
 	for _, id := range ids {
-		c, err := coordinator.New(id, rg, nodes[id].store, peers, coordinator.Config{N: n, R: r, W: w})
+		c, err := coordinator.New(id, rg, nodes[id].store, nodes[id].hints, peers, coordinator.Config{N: n, R: r, W: w})
 		if err != nil {
 			t.Fatalf("coordinator.New(%s): %v", id, err)
 		}
@@ -210,6 +221,9 @@ func (f *failingPeer) ReplicaPut(context.Context, types.Key, types.Version) erro
 func (f *failingPeer) ReplicaGet(context.Context, types.Key) ([]types.Version, error) {
 	return nil, f.err
 }
+func (f *failingPeer) HintedPut(context.Context, types.Key, types.Version, string) error {
+	return f.err
+}
 
 func mustCoord(t *testing.T, self string, ids []string, q, n, r, w int, peers map[string]coordinator.Peer) *coordinator.Coordinator {
 	t.Helper()
@@ -221,12 +235,14 @@ func mustCoord(t *testing.T, self string, ids []string, q, n, r, w int, peers ma
 	// In this helper we don't know self store; caller sets coord on existing node.
 	// So find store from peers if it's a testNode.
 	var store *storage.Storage
+	hints := handoff.NewHintStore()
 	if tn, ok := peers[self].(*testNode); ok {
 		store = tn.store
+		hints = tn.hints
 	} else {
 		store = storage.NewStorage()
 	}
-	c, err := coordinator.New(self, rg, store, peers, coordinator.Config{N: n, R: r, W: w})
+	c, err := coordinator.New(self, rg, store, hints, peers, coordinator.Config{N: n, R: r, W: w})
 	if err != nil {
 		t.Fatalf("coordinator.New: %v", err)
 	}
@@ -245,4 +261,185 @@ func itoa(i int) string {
 		i /= 10
 	}
 	return string(buf[pos:])
+}
+
+func TestSloppyQuorumHintedHandoffFallback(t *testing.T) {
+	ids := []string{"n1", "n2", "n3", "n4", "n5"}
+	rg, err := ring.New(ids, 64, 3)
+	if err != nil {
+		t.Fatalf("ring.New: %v", err)
+	}
+
+	// Find a key where n1 is in preference list so n1 coordinates.
+	var key types.Key
+	var pref []string
+	for i := 0; i < 10000; i++ {
+		k := types.Key("k-" + itoa(i))
+		p, _ := rg.PreferenceList(k)
+		if slices.Contains(p, "n1") {
+			key = k
+			pref = p
+			break
+		}
+	}
+	if key == "" {
+		t.Fatal("no key found")
+	}
+
+	// Build nodes.
+	nodes := make(map[string]*testNode, len(ids))
+	peers := make(map[string]coordinator.Peer, len(ids))
+	for _, id := range ids {
+		nodes[id] = &testNode{id: id, store: storage.NewStorage(), hints: handoff.NewHintStore()}
+	}
+	for _, id := range ids {
+		peers[id] = nodes[id]
+	}
+	// Make 2nd and 3rd pref nodes fail replica+hinted puts.
+	failing := &failingPeer{err: errors.New("down")}
+	for idx, id := range pref {
+		if idx == 0 {
+			continue
+		}
+		peers[id] = failing
+	}
+
+	// coordinators for all nodes (peers call into coord)
+	for _, id := range ids {
+		c, err := coordinator.New(id, rg, nodes[id].store, nodes[id].hints, peers, coordinator.Config{N: 3, R: 2, W: 2})
+		if err != nil {
+			t.Fatalf("coordinator.New(%s): %v", id, err)
+		}
+		nodes[id].coord = c
+	}
+	c := nodes["n1"].coord
+
+	ctx := context.Background()
+	if err := c.Put(ctx, key, "hello", nil); err != nil {
+		t.Fatalf("Put should succeed via sloppy quorum: %v", err)
+	}
+
+	// Primary pref node got the write.
+	if got, ok := nodes[pref[0]].store.Get(key); !ok || len(got) != 1 || got[0].Value != "hello" {
+		t.Fatalf("primary replica missing write: ok=%v got=%+v", ok, got)
+	}
+
+	// At least one fallback node outside pref should have hinted replica + hint.
+	prefSet := map[string]bool{}
+	for _, id := range pref {
+		prefSet[id] = true
+	}
+	foundFallback := false
+	for _, id := range ids {
+		if prefSet[id] {
+			continue
+		}
+		got, ok := nodes[id].store.Get(key)
+		hints := nodes[id].hints.GetByTarget(pref[1])
+		hints2 := nodes[id].hints.GetByTarget(pref[2])
+		if ok && len(got) > 0 {
+			foundFallback = true
+			if got[0].Value != "hello" {
+				t.Fatalf("fallback value=%q", got[0].Value)
+			}
+			if len(hints)+len(hints2) == 0 {
+				t.Fatalf("fallback %s stored data but no hint metadata", id)
+			}
+		}
+	}
+	if !foundFallback {
+		t.Fatalf("expected a fallback node to store sloppy replica; pref=%v", pref)
+	}
+}
+
+func TestHintDeliveryToRecoveredNode(t *testing.T) {
+	ids := []string{"n1", "n2", "n3", "n4", "n5"}
+	rg, err := ring.New(ids, 64, 3)
+	if err != nil {
+		t.Fatalf("ring.New: %v", err)
+	}
+
+	var key types.Key
+	var pref []string
+	for i := 0; i < 10000; i++ {
+		k := types.Key("k-" + itoa(i))
+		p, _ := rg.PreferenceList(k)
+		if slices.Contains(p, "n1") {
+			key = k
+			pref = p
+			break
+		}
+	}
+
+	nodes := make(map[string]*testNode, len(ids))
+	peers := make(map[string]coordinator.Peer, len(ids))
+	for _, id := range ids {
+		nodes[id] = &testNode{id: id, store: storage.NewStorage(), hints: handoff.NewHintStore()}
+	}
+	for _, id := range ids {
+		peers[id] = nodes[id]
+	}
+	// Fail 2nd pref node to force fallback hint.
+	downID := pref[1]
+	peers[downID] = &failingPeer{err: errors.New("down")}
+
+	for _, id := range ids {
+		cn, err := coordinator.New(id, rg, nodes[id].store, nodes[id].hints, peers, coordinator.Config{N: 3, R: 2, W: 2})
+		if err != nil {
+			t.Fatalf("coordinator.New(%s): %v", id, err)
+		}
+		nodes[id].coord = cn
+	}
+	c := nodes["n1"].coord
+	ctx := context.Background()
+	if err := c.Put(ctx, key, "hello", nil); err != nil {
+		t.Fatalf("Put: %v", err)
+	}
+
+	// Find fallback that has hint for downID.
+	var fallback *testNode
+	for _, id := range ids {
+		if slices.Contains(pref, id) {
+			continue
+		}
+		if len(nodes[id].hints.GetByTarget(downID)) > 0 {
+			fallback = nodes[id]
+			break
+		}
+	}
+	if fallback == nil {
+		t.Fatalf("no fallback hint found for %s", downID)
+	}
+
+	// "Recover" down node by making it reachable again.
+	recovered := nodes[downID]
+	// deliver hints manually (same logic as Node.DeliverHintsOnce)
+	for _, hint := range fallback.hints.GetByTarget(downID) {
+		if err := fallback.coord.SendReplica(ctx, downID, hint.Key, hint.Version); err != nil {
+			// fallback.coord.peers still has failingPeer; build a sender with recovered peer.
+			_ = err
+		}
+	}
+	// Use a sender coordinator on fallback that can reach recovered peer.
+	sender, err := coordinator.New(fallback.id, rg, fallback.store, fallback.hints, map[string]coordinator.Peer{
+		"n1": nodes["n1"], "n2": nodes["n2"], "n3": nodes["n3"], "n4": nodes["n4"], "n5": nodes["n5"],
+	}, coordinator.Config{N: 3, R: 2, W: 2})
+	if err != nil {
+		t.Fatalf("sender: %v", err)
+	}
+	for _, hint := range fallback.hints.GetByTarget(downID) {
+		if err := sender.SendReplica(ctx, downID, hint.Key, hint.Version); err != nil {
+			t.Fatalf("SendReplica: %v", err)
+		}
+		fallback.hints.Delete(downID, hint)
+		fallback.store.Delete(hint.Key, hint.Version)
+	}
+
+	got, ok := recovered.store.Get(key)
+	if !ok || len(got) == 0 || got[0].Value != "hello" {
+		t.Fatalf("recovered node missing delivered hint: ok=%v got=%+v", ok, got)
+	}
+	if remaining := fallback.hints.GetByTarget(downID); len(remaining) != 0 {
+		t.Fatalf("hint not removed: %+v", remaining)
+	}
 }

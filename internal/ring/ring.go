@@ -170,8 +170,7 @@ func (r *Ring) AddNode(nodeID string) error {
 	if nodeID == "" {
 		return errors.New("nodeID must not be empty")
 	}
-
-	if !slices.Contains(r.nodes, nodeID) {
+	if slices.Contains(r.nodes, nodeID) {
 		return fmt.Errorf("duplicate nodeID: %s", nodeID)
 	}
 

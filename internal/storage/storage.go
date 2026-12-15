@@ -76,3 +76,42 @@ func (st *Storage) Put(key types.Key, version types.Version) {
 	}
 	st.data[key] = append(preserved, version)
 }
+
+// Delete removes a specific version (matched by value + exact clock).
+// Used for hinted-handoff cleanup on the fallback node after delivery.
+func (st *Storage) Delete(key types.Key, version types.Version) {
+	st.lock.Lock()
+	defer st.lock.Unlock()
+
+	existing, ok := st.data[key]
+	if !ok {
+		return
+	}
+
+	kept := make([]types.Version, 0, len(existing))
+	for _, v := range existing {
+		if v.Value == version.Value && sameClock(v.Clock, version.Clock) {
+			continue
+		}
+		kept = append(kept, v)
+	}
+
+	if len(kept) == 0 {
+		delete(st.data, key)
+		return
+	}
+	st.data[key] = kept
+}
+
+func sameClock(a, b map[string]uint64) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for k, av := range a {
+		bv, ok := b[k]
+		if !ok || bv != av {
+			return false
+		}
+	}
+	return true
+}

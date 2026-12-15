@@ -2,6 +2,7 @@ package transport
 
 import (
 	"context"
+"maps"
 
 	"github.com/yadneshx17/grove-db/internal/node"
 	"github.com/yadneshx17/grove-db/internal/types"
@@ -75,6 +76,14 @@ func (s *GRPCServer) ReplicaGet(ctx context.Context, req *grovedbpb.ReplicaGetRe
 	return &grovedbpb.ReplicaGetResponse{Versions: toProtoVersions(versions)}, nil
 }
 
+func (s *GRPCServer) HintedPut(ctx context.Context, req *grovedbpb.HintedPutRequest) (*grovedbpb.HintedPutResponse, error) {
+	err := s.node.HintedPut(ctx, types.Key(req.GetKey()), fromProtoVersion(req.GetVersion()), req.GetTargetNodeId())
+	if err != nil {
+		return nil, err
+	}
+	return &grovedbpb.HintedPutResponse{}, nil
+}
+
 // ---------- conversions ----------
 // map<string,uint64> <-> vclock.VClock
 
@@ -83,17 +92,13 @@ func fromProtoClock(c *grovedbpb.VClock) vclock.VClock {
 		return vclock.NewVClock()
 	}
 	vc := vclock.NewVClock()
-	for nodeID, counter := range c.GetEntries() {
-		vc[nodeID] = counter
-	}
+	maps.Copy(vc, c.GetEntries())
 	return vc
 }
 
 func toProtoClock(vc vclock.VClock) *grovedbpb.VClock {
 	entries := make(map[string]uint64, len(vc))
-	for nodeID, counter := range vc {
-		entries[nodeID] = counter
-	}
+	maps.Copy(entries, vc)
 	return &grovedbpb.VClock{Entries: entries}
 }
 

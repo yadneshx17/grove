@@ -17,7 +17,7 @@ message Version {
 
 // ---------- Public client API ----------
 
-service GroveDB {
+service GroveDBService {
   rpc Put(PutRequest) returns (PutResponse);
   rpc Get(GetRequest) returns (GetResponse);
 }
@@ -42,7 +42,7 @@ message GetResponse {
 
 // ---------- Internal node-to-node API ----------
 
-service GroveNode {
+service GroveNodeService {
   // Forwarded public request: receiving node coordinates if in preference list.
   rpc CoordinatePut(CoordinatePutRequest) returns (CoordinatePutResponse);
   rpc CoordinateGet(CoordinateGetRequest) returns (CoordinateGetResponse);
@@ -50,6 +50,9 @@ service GroveNode {
   // Replica operations: local store read/write on a replica node.
   rpc ReplicaPut(ReplicaPutRequest) returns (ReplicaPutResponse);
   rpc ReplicaGet(ReplicaGetRequest) returns (ReplicaGetResponse);
+
+  // Hinted-hand off: temporarily store writes for unavailable replicas.
+  rpc HintedPut(HintedPutRequest) returns (HintedPutResponse);
 }
 
 message CoordinatePutRequest {
@@ -82,3 +85,11 @@ message ReplicaGetRequest {
 message ReplicaGetResponse {
   repeated Version versions = 1;
 }
+
+message HintedPutRequest {
+    string key = 1;
+    Version version = 2;
+    string target_node_id = 3;
+}
+
+message HintedPutResponse {}

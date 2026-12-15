@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/yadneshx17/grove-db/internal/coordinator"
+	"github.com/yadneshx17/grove-db/internal/handoff"
 	"github.com/yadneshx17/grove-db/internal/storage"
 	"github.com/yadneshx17/grove-db/internal/types"
 	"github.com/yadneshx17/grove-db/internal/vclock"
@@ -15,14 +16,19 @@ type Node struct {
 	Addr  string
 	Store *storage.Storage
 	Coord *coordinator.Coordinator
+	Hints *handoff.HintStore
 }
 
-func NewNode(id, addr string, store *storage.Storage, coord *coordinator.Coordinator) *Node {
+func NewNode(id, addr string, store *storage.Storage, coord *coordinator.Coordinator, hints *handoff.HintStore) *Node {
+	if hints == nil {
+		hints = handoff.NewHintStore()
+	}
 	return &Node{
 		ID:    id,
 		Addr:  addr,
 		Store: store,
 		Coord: coord,
+		Hints: hints,
 	}
 }
 
@@ -44,11 +50,40 @@ func (n *Node) ReplicaGet(ctx context.Context, key types.Key) ([]types.Version, 
 	return n.Coord.ReplicaGet(ctx, key)
 }
 
-// Coordinator entrypoints used for forwarding. 
+// Coordinator entrypoints used for forwarding.
 func (n *Node) CoordinatePut(ctx context.Context, key types.Key, value string, contextClock vclock.VClock) error {
 	return n.Coord.Put(ctx, key, value, contextClock)
 }
 
 func (n *Node) CoordinateGet(ctx context.Context, key types.Key) ([]types.Version, error) {
 	return n.Coord.Get(ctx, key)
+}
+
+// HintedPut stores a sloppy replica locally and records a hint for later delivery.
+func (n *Node) HintedPut(_ context.Context, key types.Key, version types.Version, targetNodeID string) error {
+	stored := types.Version{Value: version.Value, Clock: version.Clock.Clone()}
+	n.Store.Put(key, stored)
+	n.Hints.Add(handoff.HintItem{
+		TargetNodeID: targetNodeID,
+		Key:          key,
+		Version:      stored,
+	})
+	return nil
+}
+
+// DeliverHintsOnce tries to deliver pending hints to their target nodes.
+// On success, hint is removed and the temporary sloppy replica is deleted locally.
+func (n *Node) DeliverHintsOnce(ctx context.Context) int {
+	delivered := 0
+	for _, target := range n.Hints.Targets() {
+		for _, hint := range n.Hints.GetByTarget(target) {
+			if err := n.Coord.SendReplica(ctx, target, hint.Key, hint.Version); err != nil {
+				continue
+			}
+			n.Hints.Delete(target, hint)
+			n.Store.Delete(hint.Key, hint.Version)
+			delivered++
+		}
+	}
+	return delivered
 }

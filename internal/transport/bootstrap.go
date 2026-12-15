@@ -5,6 +5,7 @@ import (
 	"net"
 
 	"github.com/yadneshx17/grove-db/internal/coordinator"
+	"github.com/yadneshx17/grove-db/internal/handoff"
 	"github.com/yadneshx17/grove-db/internal/node"
 	"github.com/yadneshx17/grove-db/internal/ring"
 	"github.com/yadneshx17/grove-db/internal/storage"
@@ -37,7 +38,7 @@ func StartCluster(ids []string, q, n, r, w int) (*Cluster, error) {
 	listeners := make(map[string]net.Listener, len(ids))
 	addrs := make(map[string]string, len(ids))
 	for _, id := range ids {
-		lis, err := net.Listen("tcp", "localhost:0")
+		lis, err := net.Listen("tcp", "127.0.0.1:0")
 		if err != nil {
 			closeListeners(listeners)
 			return nil, fmt.Errorf("listen %s: %w", id, err)
@@ -66,12 +67,13 @@ func StartCluster(ids []string, q, n, r, w int) (*Cluster, error) {
 	clusterNodes := make(map[string]*ClusterNode, len(ids))
 	for _, id := range ids {
 		store := storage.NewStorage()
+		hints := handoff.NewHintStore()
 		peerMap := make(map[string]coordinator.Peer, len(ids))
 		for _, otherID := range ids {
 			peerMap[otherID] = peerByID[otherID]
 		}
 
-		coord, err := coordinator.New(id, rg, store, peerMap, coordinator.Config{N: n, R: r, W: w})
+		coord, err := coordinator.New(id, rg, store, hints, peerMap, coordinator.Config{N: n, R: r, W: w})
 		if err != nil {
 			for _, pp := range peers {
 				_ = pp.Close()
@@ -80,7 +82,7 @@ func StartCluster(ids []string, q, n, r, w int) (*Cluster, error) {
 			return nil, fmt.Errorf("coordinator %s: %w", id, err)
 		}
 
-		nd := node.NewNode(id, addrs[id], store, coord)
+		nd := node.NewNode(id, addrs[id], store, coord, hints)
 		gs := grpc.NewServer()
 		srv := NewGRPCServer(nd)
 		grovedbpb.RegisterGroveDBServer(gs, srv)

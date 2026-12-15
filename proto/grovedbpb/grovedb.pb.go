@@ -665,6 +665,102 @@ func (x *ReplicaGetResponse) GetVersions() []*Version {
 	return nil
 }
 
+type HintedPutRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Key           string                 `protobuf:"bytes,1,opt,name=key,proto3" json:"key,omitempty"`
+	Version       *Version               `protobuf:"bytes,2,opt,name=version,proto3" json:"version,omitempty"`
+	TargetNodeId  string                 `protobuf:"bytes,3,opt,name=target_node_id,json=targetNodeId,proto3" json:"target_node_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *HintedPutRequest) Reset() {
+	*x = HintedPutRequest{}
+	mi := &file_grovedb_proto_msgTypes[14]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *HintedPutRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*HintedPutRequest) ProtoMessage() {}
+
+func (x *HintedPutRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_grovedb_proto_msgTypes[14]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use HintedPutRequest.ProtoReflect.Descriptor instead.
+func (*HintedPutRequest) Descriptor() ([]byte, []int) {
+	return file_grovedb_proto_rawDescGZIP(), []int{14}
+}
+
+func (x *HintedPutRequest) GetKey() string {
+	if x != nil {
+		return x.Key
+	}
+	return ""
+}
+
+func (x *HintedPutRequest) GetVersion() *Version {
+	if x != nil {
+		return x.Version
+	}
+	return nil
+}
+
+func (x *HintedPutRequest) GetTargetNodeId() string {
+	if x != nil {
+		return x.TargetNodeId
+	}
+	return ""
+}
+
+type HintedPutResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *HintedPutResponse) Reset() {
+	*x = HintedPutResponse{}
+	mi := &file_grovedb_proto_msgTypes[15]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *HintedPutResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*HintedPutResponse) ProtoMessage() {}
+
+func (x *HintedPutResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_grovedb_proto_msgTypes[15]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use HintedPutResponse.ProtoReflect.Descriptor instead.
+func (*HintedPutResponse) Descriptor() ([]byte, []int) {
+	return file_grovedb_proto_rawDescGZIP(), []int{15}
+}
+
 var File_grovedb_proto protoreflect.FileDescriptor
 
 const file_grovedb_proto_rawDesc = "" +
@@ -705,17 +801,23 @@ const file_grovedb_proto_rawDesc = "" +
 	"\x11ReplicaGetRequest\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\"B\n" +
 	"\x12ReplicaGetResponse\x12,\n" +
-	"\bversions\x18\x01 \x03(\v2\x10.grovedb.VersionR\bversions2m\n" +
+	"\bversions\x18\x01 \x03(\v2\x10.grovedb.VersionR\bversions\"v\n" +
+	"\x10HintedPutRequest\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12*\n" +
+	"\aversion\x18\x02 \x01(\v2\x10.grovedb.VersionR\aversion\x12$\n" +
+	"\x0etarget_node_id\x18\x03 \x01(\tR\ftargetNodeId\"\x13\n" +
+	"\x11HintedPutResponse2m\n" +
 	"\aGroveDB\x120\n" +
 	"\x03Put\x12\x13.grovedb.PutRequest\x1a\x14.grovedb.PutResponse\x120\n" +
-	"\x03Get\x12\x13.grovedb.GetRequest\x1a\x14.grovedb.GetResponse2\xb9\x02\n" +
+	"\x03Get\x12\x13.grovedb.GetRequest\x1a\x14.grovedb.GetResponse2\xfd\x02\n" +
 	"\tGroveNode\x12N\n" +
 	"\rCoordinatePut\x12\x1d.grovedb.CoordinatePutRequest\x1a\x1e.grovedb.CoordinatePutResponse\x12N\n" +
 	"\rCoordinateGet\x12\x1d.grovedb.CoordinateGetRequest\x1a\x1e.grovedb.CoordinateGetResponse\x12E\n" +
 	"\n" +
 	"ReplicaPut\x12\x1a.grovedb.ReplicaPutRequest\x1a\x1b.grovedb.ReplicaPutResponse\x12E\n" +
 	"\n" +
-	"ReplicaGet\x12\x1a.grovedb.ReplicaGetRequest\x1a\x1b.grovedb.ReplicaGetResponseB:Z8github.com/yadneshx17/grove-db/proto/grovedbpb;grovedbpbb\x06proto3"
+	"ReplicaGet\x12\x1a.grovedb.ReplicaGetRequest\x1a\x1b.grovedb.ReplicaGetResponse\x12B\n" +
+	"\tHintedPut\x12\x19.grovedb.HintedPutRequest\x1a\x1a.grovedb.HintedPutResponseB:Z8github.com/yadneshx17/grove-db/proto/grovedbpb;grovedbpbb\x06proto3"
 
 var (
 	file_grovedb_proto_rawDescOnce sync.Once
@@ -729,7 +831,7 @@ func file_grovedb_proto_rawDescGZIP() []byte {
 	return file_grovedb_proto_rawDescData
 }
 
-var file_grovedb_proto_msgTypes = make([]protoimpl.MessageInfo, 15)
+var file_grovedb_proto_msgTypes = make([]protoimpl.MessageInfo, 17)
 var file_grovedb_proto_goTypes = []any{
 	(*VClock)(nil),                // 0: grovedb.VClock
 	(*Version)(nil),               // 1: grovedb.Version
@@ -745,10 +847,12 @@ var file_grovedb_proto_goTypes = []any{
 	(*ReplicaPutResponse)(nil),    // 11: grovedb.ReplicaPutResponse
 	(*ReplicaGetRequest)(nil),     // 12: grovedb.ReplicaGetRequest
 	(*ReplicaGetResponse)(nil),    // 13: grovedb.ReplicaGetResponse
-	nil,                           // 14: grovedb.VClock.EntriesEntry
+	(*HintedPutRequest)(nil),      // 14: grovedb.HintedPutRequest
+	(*HintedPutResponse)(nil),     // 15: grovedb.HintedPutResponse
+	nil,                           // 16: grovedb.VClock.EntriesEntry
 }
 var file_grovedb_proto_depIdxs = []int32{
-	14, // 0: grovedb.VClock.entries:type_name -> grovedb.VClock.EntriesEntry
+	16, // 0: grovedb.VClock.entries:type_name -> grovedb.VClock.EntriesEntry
 	0,  // 1: grovedb.Version.clock:type_name -> grovedb.VClock
 	0,  // 2: grovedb.PutRequest.context_clock:type_name -> grovedb.VClock
 	1,  // 3: grovedb.GetResponse.versions:type_name -> grovedb.Version
@@ -756,23 +860,26 @@ var file_grovedb_proto_depIdxs = []int32{
 	1,  // 5: grovedb.CoordinateGetResponse.versions:type_name -> grovedb.Version
 	1,  // 6: grovedb.ReplicaPutRequest.version:type_name -> grovedb.Version
 	1,  // 7: grovedb.ReplicaGetResponse.versions:type_name -> grovedb.Version
-	2,  // 8: grovedb.GroveDB.Put:input_type -> grovedb.PutRequest
-	4,  // 9: grovedb.GroveDB.Get:input_type -> grovedb.GetRequest
-	6,  // 10: grovedb.GroveNode.CoordinatePut:input_type -> grovedb.CoordinatePutRequest
-	8,  // 11: grovedb.GroveNode.CoordinateGet:input_type -> grovedb.CoordinateGetRequest
-	10, // 12: grovedb.GroveNode.ReplicaPut:input_type -> grovedb.ReplicaPutRequest
-	12, // 13: grovedb.GroveNode.ReplicaGet:input_type -> grovedb.ReplicaGetRequest
-	3,  // 14: grovedb.GroveDB.Put:output_type -> grovedb.PutResponse
-	5,  // 15: grovedb.GroveDB.Get:output_type -> grovedb.GetResponse
-	7,  // 16: grovedb.GroveNode.CoordinatePut:output_type -> grovedb.CoordinatePutResponse
-	9,  // 17: grovedb.GroveNode.CoordinateGet:output_type -> grovedb.CoordinateGetResponse
-	11, // 18: grovedb.GroveNode.ReplicaPut:output_type -> grovedb.ReplicaPutResponse
-	13, // 19: grovedb.GroveNode.ReplicaGet:output_type -> grovedb.ReplicaGetResponse
-	14, // [14:20] is the sub-list for method output_type
-	8,  // [8:14] is the sub-list for method input_type
-	8,  // [8:8] is the sub-list for extension type_name
-	8,  // [8:8] is the sub-list for extension extendee
-	0,  // [0:8] is the sub-list for field type_name
+	1,  // 8: grovedb.HintedPutRequest.version:type_name -> grovedb.Version
+	2,  // 9: grovedb.GroveDB.Put:input_type -> grovedb.PutRequest
+	4,  // 10: grovedb.GroveDB.Get:input_type -> grovedb.GetRequest
+	6,  // 11: grovedb.GroveNode.CoordinatePut:input_type -> grovedb.CoordinatePutRequest
+	8,  // 12: grovedb.GroveNode.CoordinateGet:input_type -> grovedb.CoordinateGetRequest
+	10, // 13: grovedb.GroveNode.ReplicaPut:input_type -> grovedb.ReplicaPutRequest
+	12, // 14: grovedb.GroveNode.ReplicaGet:input_type -> grovedb.ReplicaGetRequest
+	14, // 15: grovedb.GroveNode.HintedPut:input_type -> grovedb.HintedPutRequest
+	3,  // 16: grovedb.GroveDB.Put:output_type -> grovedb.PutResponse
+	5,  // 17: grovedb.GroveDB.Get:output_type -> grovedb.GetResponse
+	7,  // 18: grovedb.GroveNode.CoordinatePut:output_type -> grovedb.CoordinatePutResponse
+	9,  // 19: grovedb.GroveNode.CoordinateGet:output_type -> grovedb.CoordinateGetResponse
+	11, // 20: grovedb.GroveNode.ReplicaPut:output_type -> grovedb.ReplicaPutResponse
+	13, // 21: grovedb.GroveNode.ReplicaGet:output_type -> grovedb.ReplicaGetResponse
+	15, // 22: grovedb.GroveNode.HintedPut:output_type -> grovedb.HintedPutResponse
+	16, // [16:23] is the sub-list for method output_type
+	9,  // [9:16] is the sub-list for method input_type
+	9,  // [9:9] is the sub-list for extension type_name
+	9,  // [9:9] is the sub-list for extension extendee
+	0,  // [0:9] is the sub-list for field type_name
 }
 
 func init() { file_grovedb_proto_init() }
@@ -786,7 +893,7 @@ func file_grovedb_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_grovedb_proto_rawDesc), len(file_grovedb_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   15,
+			NumMessages:   17,
 			NumExtensions: 0,
 			NumServices:   2,
 		},

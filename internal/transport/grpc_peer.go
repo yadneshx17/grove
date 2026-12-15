@@ -72,3 +72,12 @@ func fromProtoVersions(vs []*grovedbpb.Version) []types.Version {
 	}
 	return out
 }
+
+func (p *GRPCPeer) HintedPut(ctx context.Context, key types.Key, version types.Version, targetNodeID string) error {
+	_, err := p.client.HintedPut(ctx, &grovedbpb.HintedPutRequest{
+		Key:          string(key),
+		Version:      toProtoVersion(version),
+		TargetNodeId: targetNodeID,
+	})
+	return err
+}

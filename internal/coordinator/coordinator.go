@@ -7,6 +7,7 @@ import (
 	"maps"
 	"slices"
 
+	"github.com/yadneshx17/grove-db/internal/handoff"
 	"github.com/yadneshx17/grove-db/internal/ring"
 	"github.com/yadneshx17/grove-db/internal/storage"
 	"github.com/yadneshx17/grove-db/internal/types"
@@ -26,17 +27,19 @@ type Peer interface {
 	CoordinateGet(ctx context.Context, key types.Key) ([]types.Version, error)
 	ReplicaPut(ctx context.Context, key types.Key, version types.Version) error
 	ReplicaGet(ctx context.Context, key types.Key) ([]types.Version, error)
+	HintedPut(ctx context.Context, key types.Key, version types.Version, targetNodeID string) error
 }
 
 type Coordinator struct {
 	selfID string
 	ring   *ring.Ring
 	store  *storage.Storage
+	hints  *handoff.HintStore
 	peers  map[string]Peer // nodeID -> peer (may include self)
 	cfg    Config
 }
 
-func New(selfID string, r *ring.Ring, store *storage.Storage, peers map[string]Peer, cfg Config) (*Coordinator, error) {
+func New(selfID string, r *ring.Ring, store *storage.Storage, hints *handoff.HintStore, peers map[string]Peer, cfg Config) (*Coordinator, error) {
 	if selfID == "" {
 		return nil, errors.New("selfID must not be empty")
 	}
@@ -59,6 +62,7 @@ func New(selfID string, r *ring.Ring, store *storage.Storage, peers map[string]P
 		selfID: selfID,
 		ring:   r,
 		store:  store,
+		hints:  hints,
 		peers:  cp,
 		cfg:    cfg,
 	}, nil
@@ -88,12 +92,32 @@ func (c *Coordinator) Put(ctx context.Context, key types.Key, value string, cont
 
 	acks := 0
 	var lastErr error
+	usedFallbacks := map[string]bool{}
+
 	for _, nodeID := range pref {
-		if err := c.replicaPut(ctx, nodeID, key, version); err != nil {
-			lastErr = err
+		if err := c.replicaPut(ctx, nodeID, key, version); err == nil {
+			acks++
 			continue
+		} else {
+			lastErr = err
 		}
-		acks++
+
+		// Sloppy quorum: home replica failed, try fallback nodes.
+		fallbacks := c.fallbackCandidates(pref, usedFallbacks)
+		delivered := false
+		for _, fb := range fallbacks {
+			if err := c.hintedPut(ctx, fb, key, version, nodeID); err != nil {
+				lastErr = err
+				continue
+			}
+			usedFallbacks[fb] = true
+			acks++
+			delivered = true
+			break
+		}
+		if !delivered && lastErr == nil {
+			lastErr = fmt.Errorf("no fallback available for %s", nodeID)
+		}
 	}
 
 	if acks < c.cfg.W {
@@ -168,6 +192,27 @@ func (c *Coordinator) ReplicaGet(_ context.Context, key types.Key) ([]types.Vers
 	return out, nil
 }
 
+func (c *Coordinator) HintedPut(ctx context.Context, key types.Key, version types.Version, targetNodeID string) error {
+	if key == "" {
+		return errors.New("key must not be empty")
+	}
+	if targetNodeID == "" {
+		return errors.New("targetNodeID must not be empty")
+	}
+	stored := types.Version{Value: version.Value, Clock: version.Clock.Clone()}
+	// Sloppy replica must be stored in normal storage (serves reads now),
+	// and also recorded as a hint for later delivery.
+	c.store.Put(key, stored)
+	if c.hints != nil {
+		c.hints.Add(handoff.HintItem{
+			TargetNodeID: targetNodeID,
+			Key:          key,
+			Version:      stored,
+		})
+	}
+	return nil
+}
+
 func (c *Coordinator) forwardPut(ctx context.Context, pref []string, key types.Key, value string, contextClock vclock.VClock) error {
 	var lastErr error
 	for _, nodeID := range pref {
@@ -220,6 +265,18 @@ func (c *Coordinator) replicaPut(ctx context.Context, nodeID string, key types.K
 	return peer.ReplicaPut(ctx, key, version)
 }
 
+func (c *Coordinator) hintedPut(ctx context.Context, nodeID string, key types.Key, version types.Version, targetNodeID string) error {
+	if nodeID == c.selfID {
+		// Local fallback case (rare): store version and let node layer own hint metadata.
+		return c.HintedPut(ctx, key, version, targetNodeID)
+	}
+	peer, ok := c.peers[nodeID]
+	if !ok {
+		return fmt.Errorf("peer not found: %s", nodeID)
+	}
+	return peer.HintedPut(ctx, key, version, targetNodeID)
+}
+
 func (c *Coordinator) replicaGet(ctx context.Context, nodeID string, key types.Key) ([]types.Version, error) {
 	if nodeID == c.selfID {
 		return c.ReplicaGet(ctx, key)
@@ -229,6 +286,28 @@ func (c *Coordinator) replicaGet(ctx context.Context, nodeID string, key types.K
 		return nil, fmt.Errorf("peer not found: %s", nodeID)
 	}
 	return peer.ReplicaGet(ctx, key)
+}
+
+// SendReplica sends a replica write to a target node (used by hint delivery).
+func (c *Coordinator) SendReplica(ctx context.Context, targetNodeID string, key types.Key, version types.Version) error {
+	return c.replicaPut(ctx, targetNodeID, key, version)
+}
+
+// fallbackCandidates returns ring nodes that are not in the preference list
+// and not already used as fallback nodes. Order follows ring.Nodes() (stable).
+func (c *Coordinator) fallbackCandidates(pref []string, used map[string]bool) []string {
+	prefSet := make(map[string]bool, len(pref))
+	for _, id := range pref {
+		prefSet[id] = true
+	}
+	out := make([]string, 0)
+	for _, id := range c.ring.Nodes() {
+		if prefSet[id] || used[id] {
+			continue
+		}
+		out = append(out, id)
+	}
+	return out
 }
 
 func contains(ids []string, id string) bool {
