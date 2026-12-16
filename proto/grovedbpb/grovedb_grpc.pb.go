@@ -159,11 +159,12 @@ var GroveDB_ServiceDesc = grpc.ServiceDesc{
 }
 
 const (
-	GroveNode_CoordinatePut_FullMethodName = "/grovedb.GroveNode/CoordinatePut"
-	GroveNode_CoordinateGet_FullMethodName = "/grovedb.GroveNode/CoordinateGet"
-	GroveNode_ReplicaPut_FullMethodName    = "/grovedb.GroveNode/ReplicaPut"
-	GroveNode_ReplicaGet_FullMethodName    = "/grovedb.GroveNode/ReplicaGet"
-	GroveNode_HintedPut_FullMethodName     = "/grovedb.GroveNode/HintedPut"
+	GroveNode_CoordinatePut_FullMethodName   = "/grovedb.GroveNode/CoordinatePut"
+	GroveNode_CoordinateGet_FullMethodName   = "/grovedb.GroveNode/CoordinateGet"
+	GroveNode_ReplicaPut_FullMethodName      = "/grovedb.GroveNode/ReplicaPut"
+	GroveNode_ReplicaGet_FullMethodName      = "/grovedb.GroveNode/ReplicaGet"
+	GroveNode_HintedPut_FullMethodName       = "/grovedb.GroveNode/HintedPut"
+	GroveNode_PartitionHashes_FullMethodName = "/grovedb.GroveNode/PartitionHashes"
 )
 
 // GroveNodeClient is the client API for GroveNode service.
@@ -178,6 +179,8 @@ type GroveNodeClient interface {
 	ReplicaGet(ctx context.Context, in *ReplicaGetRequest, opts ...grpc.CallOption) (*ReplicaGetResponse, error)
 	// Hinted-hand off: temporarily store writes for unavailable replicas.
 	HintedPut(ctx context.Context, in *HintedPutRequest, opts ...grpc.CallOption) (*HintedPutResponse, error)
+	// Anti-entropy: return per-key hashes for a partition.
+	PartitionHashes(ctx context.Context, in *PartitionHashesRequest, opts ...grpc.CallOption) (*PartitionHashesResponse, error)
 }
 
 type groveNodeClient struct {
@@ -238,6 +241,16 @@ func (c *groveNodeClient) HintedPut(ctx context.Context, in *HintedPutRequest, o
 	return out, nil
 }
 
+func (c *groveNodeClient) PartitionHashes(ctx context.Context, in *PartitionHashesRequest, opts ...grpc.CallOption) (*PartitionHashesResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(PartitionHashesResponse)
+	err := c.cc.Invoke(ctx, GroveNode_PartitionHashes_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // GroveNodeServer is the server API for GroveNode service.
 // All implementations must embed UnimplementedGroveNodeServer
 // for forward compatibility.
@@ -250,6 +263,8 @@ type GroveNodeServer interface {
 	ReplicaGet(context.Context, *ReplicaGetRequest) (*ReplicaGetResponse, error)
 	// Hinted-hand off: temporarily store writes for unavailable replicas.
 	HintedPut(context.Context, *HintedPutRequest) (*HintedPutResponse, error)
+	// Anti-entropy: return per-key hashes for a partition.
+	PartitionHashes(context.Context, *PartitionHashesRequest) (*PartitionHashesResponse, error)
 	mustEmbedUnimplementedGroveNodeServer()
 }
 
@@ -274,6 +289,9 @@ func (UnimplementedGroveNodeServer) ReplicaGet(context.Context, *ReplicaGetReque
 }
 func (UnimplementedGroveNodeServer) HintedPut(context.Context, *HintedPutRequest) (*HintedPutResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method HintedPut not implemented")
+}
+func (UnimplementedGroveNodeServer) PartitionHashes(context.Context, *PartitionHashesRequest) (*PartitionHashesResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method PartitionHashes not implemented")
 }
 func (UnimplementedGroveNodeServer) mustEmbedUnimplementedGroveNodeServer() {}
 func (UnimplementedGroveNodeServer) testEmbeddedByValue()                   {}
@@ -386,6 +404,24 @@ func _GroveNode_HintedPut_Handler(srv interface{}, ctx context.Context, dec func
 	return interceptor(ctx, in, info, handler)
 }
 
+func _GroveNode_PartitionHashes_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(PartitionHashesRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(GroveNodeServer).PartitionHashes(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: GroveNode_PartitionHashes_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(GroveNodeServer).PartitionHashes(ctx, req.(*PartitionHashesRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // GroveNode_ServiceDesc is the grpc.ServiceDesc for GroveNode service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -412,6 +448,10 @@ var GroveNode_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "HintedPut",
 			Handler:    _GroveNode_HintedPut_Handler,
+		},
+		{
+			MethodName: "PartitionHashes",
+			Handler:    _GroveNode_PartitionHashes_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

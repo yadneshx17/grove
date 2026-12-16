@@ -53,6 +53,9 @@ service GroveNodeService {
 
   // Hinted-hand off: temporarily store writes for unavailable replicas.
   rpc HintedPut(HintedPutRequest) returns (HintedPutResponse);
+
+  // Anti-entropy: return per-key hashes for a partition.
+  rpc PartitionHashes(PartitionHashesRequest) returns (PartitionHashesResponse);
 }
 
 message CoordinatePutRequest {
@@ -93,3 +96,16 @@ message HintedPutRequest {
 }
 
 message HintedPutResponse {}
+
+message PartitionHashesRequest {
+  int32 partition_id = 1;
+}
+
+message KeyHash {
+  string key = 1;
+  bytes hash = 2; // 16-byte md5
+}
+
+message PartitionHashesResponse {
+  repeated KeyHash hashes = 1;
+}

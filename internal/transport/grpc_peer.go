@@ -3,6 +3,8 @@ package transport
 import (
 	"context"
 
+	"github.com/yadneshx17/grove-db/internal/merkle"
+	"github.com/yadneshx17/grove-db/internal/ring"
 	"github.com/yadneshx17/grove-db/internal/types"
 	"github.com/yadneshx17/grove-db/internal/vclock"
 	"github.com/yadneshx17/grove-db/proto/grovedbpb"
@@ -80,4 +82,18 @@ func (p *GRPCPeer) HintedPut(ctx context.Context, key types.Key, version types.V
 		TargetNodeId: targetNodeID,
 	})
 	return err
+}
+
+func (p *GRPCPeer) PartitionHashes(ctx context.Context, partitionID ring.PartitionID) ([]merkle.KeyHash, error) {
+	resp, err := p.client.PartitionHashes(ctx, &grovedbpb.PartitionHashesRequest{PartitionId: int32(partitionID)})
+	if err != nil {
+		return nil, err
+	}
+	out := make([]merkle.KeyHash, 0, len(resp.GetHashes()))
+	for _, h := range resp.GetHashes() {
+		var hash [16]byte
+		copy(hash[:], h.GetHash())
+		out = append(out, merkle.KeyHash{Key: types.Key(h.GetKey()), Hash: hash})
+	}
+	return out, nil
 }

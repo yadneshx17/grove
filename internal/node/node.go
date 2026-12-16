@@ -2,9 +2,12 @@ package node
 
 import (
 	"context"
+	"time"
 
 	"github.com/yadneshx17/grove-db/internal/coordinator"
 	"github.com/yadneshx17/grove-db/internal/handoff"
+	"github.com/yadneshx17/grove-db/internal/merkle"
+	"github.com/yadneshx17/grove-db/internal/ring"
 	"github.com/yadneshx17/grove-db/internal/storage"
 	"github.com/yadneshx17/grove-db/internal/types"
 	"github.com/yadneshx17/grove-db/internal/vclock"
@@ -86,4 +89,54 @@ func (n *Node) DeliverHintsOnce(ctx context.Context) int {
 		}
 	}
 	return delivered
+}
+
+// PartitionHashes returns per-key hashes for one partition (used by anti-entropy RPC).
+func (n *Node) PartitionHashes(_ context.Context, partitionID ring.PartitionID) ([]merkle.KeyHash, error) {
+	return n.Coord.PartitionHashes(partitionID), nil
+}
+
+// RunAntiEntropyOnce runs one pull-based anti-entropy pass (see Coordinator.RunAntiEntropyOnce).
+func (n *Node) RunAntiEntropyOnce(ctx context.Context) error {
+	return n.Coord.RunAntiEntropyOnce(ctx)
+}
+
+// StartBackground starts periodic maintenance loops.
+// - anti-entropy: pulls divergent replicas for partitions this node owns/replicates
+// - hinted handoff delivery: retries pending hints to recovered home nodes
+// Returns a stop function.
+func (n *Node) StartBackground(antiEntropyEvery, hintDeliveryEvery time.Duration) func() {
+	ctx, cancel := context.WithCancel(context.Background())
+
+	if antiEntropyEvery > 0 {
+		go func() {
+			t := time.NewTicker(antiEntropyEvery)
+			defer t.Stop()
+			for {
+				select {
+				case <-ctx.Done():
+					return
+				case <-t.C:
+					_ = n.RunAntiEntropyOnce(ctx)
+				}
+			}
+		}()
+	}
+
+	if hintDeliveryEvery > 0 {
+		go func() {
+			t := time.NewTicker(hintDeliveryEvery)
+			defer t.Stop()
+			for {
+				select {
+				case <-ctx.Done():
+					return
+				case <-t.C:
+					_ = n.DeliverHintsOnce(ctx)
+				}
+			}
+		}()
+	}
+
+	return cancel
 }

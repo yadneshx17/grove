@@ -103,6 +103,24 @@ func (st *Storage) Delete(key types.Key, version types.Version) {
 	st.data[key] = kept
 }
 
+func (st *Storage) Snapshot() map[types.Key][]types.Version {
+	st.lock.RLock()
+	defer st.lock.RUnlock()
+
+	out := make(map[types.Key][]types.Version, len(st.data))
+	for key, versions := range st.data {
+		cp := make([]types.Version, len(versions))
+		for i, v := range versions {
+			cp[i] = types.Version{
+				Value: v.Value,
+				Clock: v.Clock.Clone(),
+			}
+		}
+		out[key] = cp
+	}
+	return out
+}
+
 func sameClock(a, b map[string]uint64) bool {
 	if len(a) != len(b) {
 		return false

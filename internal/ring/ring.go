@@ -111,6 +111,22 @@ func (r *Ring) OwnerForKey(key types.Key) (string, error) {
 // PreferenceList returns N distinct physical node IDs responsible for a key.
 // It starts at the key's partition and walks clockwise, skipping duplicate owners.
 func (r *Ring) PreferenceList(key types.Key) ([]string, error) {
+	if len(r.partitions) == 0 {
+		return nil, errors.New("ring has no partitions")
+	}
+	start := int(r.PartitionForKey(key))
+	return r.preferenceListFrom(start)
+}
+
+// PreferenceListForPartition returns N distinct physical node IDs responsible for a partition.
+func (r *Ring) PreferenceListForPartition(id PartitionID) ([]string, error) {
+	if int(id) < 0 || int(id) >= len(r.partitions) {
+		return nil, fmt.Errorf("partition id out of range: %d", id)
+	}
+	return r.preferenceListFrom(int(id))
+}
+
+func (r *Ring) preferenceListFrom(start int) ([]string, error) {
 	if r.N <= 0 {
 		return nil, fmt.Errorf("n must be > 0, got %d", r.N)
 	}
@@ -124,7 +140,6 @@ func (r *Ring) PreferenceList(key types.Key) ([]string, error) {
 		return nil, errors.New("ring has no partitions")
 	}
 
-	start := int(r.PartitionForKey(key))
 	seen := make(map[string]struct{}, r.N) // Track already selected nodes to avoid duplicates.
 	out := make([]string, 0, r.N)
 

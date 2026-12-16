@@ -6,8 +6,10 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"sort"
 
 	"github.com/yadneshx17/grove-db/internal/handoff"
+	"github.com/yadneshx17/grove-db/internal/merkle"
 	"github.com/yadneshx17/grove-db/internal/ring"
 	"github.com/yadneshx17/grove-db/internal/storage"
 	"github.com/yadneshx17/grove-db/internal/types"
@@ -28,6 +30,7 @@ type Peer interface {
 	ReplicaPut(ctx context.Context, key types.Key, version types.Version) error
 	ReplicaGet(ctx context.Context, key types.Key) ([]types.Version, error)
 	HintedPut(ctx context.Context, key types.Key, version types.Version, targetNodeID string) error
+	PartitionHashes(ctx context.Context, partitionID ring.PartitionID) ([]merkle.KeyHash, error)
 }
 
 type Coordinator struct {
@@ -291,6 +294,76 @@ func (c *Coordinator) replicaGet(ctx context.Context, nodeID string, key types.K
 // SendReplica sends a replica write to a target node (used by hint delivery).
 func (c *Coordinator) SendReplica(ctx context.Context, targetNodeID string, key types.Key, version types.Version) error {
 	return c.replicaPut(ctx, targetNodeID, key, version)
+}
+
+// PartitionHashes returns key hashes for keys in a partition (for anti-entropy).
+func (c *Coordinator) PartitionHashes(partitionID ring.PartitionID) []merkle.KeyHash {
+	snap := c.store.Snapshot()
+	out := make([]merkle.KeyHash, 0)
+	for k, vs := range snap {
+		if c.ring.PartitionForKey(k) == partitionID {
+			out = append(out, merkle.KeyHash{Key: k, Hash: merkle.HashKeyVersions(k, vs)})
+		}
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Key < out[j].Key })
+	return out
+}
+
+// PeerPartitionHashes fetches partition hashes from a peer (or self).
+func (c *Coordinator) PeerPartitionHashes(ctx context.Context, nodeID string, partitionID ring.PartitionID) ([]merkle.KeyHash, error) {
+	if nodeID == c.selfID {
+		return c.PartitionHashes(partitionID), nil
+	}
+	peer, ok := c.peers[nodeID]
+	if !ok {
+		return nil, fmt.Errorf("peer not found: %s", nodeID)
+	}
+	return peer.PartitionHashes(ctx, partitionID)
+}
+
+// RunAntiEntropyOnce performs one pull-based anti-entropy pass.
+// It scans partitions this node replicates, compares key hashes with peer replicas,
+// pulls missing/divergent versions, and merges them into local storage.
+//
+// Safe/idempotent: repeating this is harmless because Storage.Put is vclock-aware:
+// - same version again => deduped/ignored
+// - stale older version => ignored
+// - newer version => replaces dominated version
+// - concurrent version => kept as sibling
+func (c *Coordinator) RunAntiEntropyOnce(ctx context.Context) error {
+	for pid := 0; pid < c.ring.Q; pid++ {
+		partitionID := ring.PartitionID(pid)
+		pref, err := c.ring.PreferenceListForPartition(partitionID)
+		if err != nil {
+			return err
+		}
+		if !contains(pref, c.selfID) {
+			continue
+		}
+
+		local := c.PartitionHashes(partitionID)
+		for _, peerID := range pref {
+			if peerID == c.selfID {
+				continue
+			}
+			remote, err := c.PeerPartitionHashes(ctx, peerID, partitionID)
+			if err != nil {
+				continue // peer unavailable; try next peer
+			}
+
+			for _, key := range merkle.Diff(local, remote) {
+				versions, err := c.replicaGet(ctx, peerID, key)
+				if err != nil {
+					continue
+				}
+				for _, v := range versions {
+					// Local merge; idempotent due to vclock reconciliation in Storage.Put.
+					c.store.Put(key, types.Version{Value: v.Value, Clock: v.Clock.Clone()})
+				}
+			}
+		}
+	}
+	return nil
 }
 
 // fallbackCandidates returns ring nodes that are not in the preference list

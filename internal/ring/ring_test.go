@@ -135,7 +135,7 @@ func TestPreferenceListWrapsAround(t *testing.T) {
 	// Find a key that maps to the last partition (id 2).
 	var key types.Key
 	found := false
-	for i := 0; i < 10000; i++ {
+	for i := range 10000 {
 		candidate := types.Key("k-" + string(rune('a'+(i%26))) + "-" + itoa(i))
 		if r.PartitionForKey(candidate) == 2 {
 			key = candidate
@@ -187,7 +187,6 @@ func itoa(i int) string {
 	}
 	return string(buf[pos:])
 }
-
 
 func TestAddNodeValidation(t *testing.T) {
 	r, err := New([]string{"n1", "n2", "n3"}, 12, 2)

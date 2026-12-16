@@ -3,6 +3,7 @@ package transport
 import (
 	"fmt"
 	"net"
+	"time"
 
 	"github.com/yadneshx17/grove-db/internal/coordinator"
 	"github.com/yadneshx17/grove-db/internal/handoff"
@@ -23,6 +24,7 @@ type ClusterNode struct {
 type Cluster struct {
 	Nodes map[string]*ClusterNode
 	peers []*GRPCPeer
+	stops []func()
 }
 
 // StartCluster starts N in-process nodes, each with a real gRPC server on localhost TCP.
@@ -104,10 +106,22 @@ func StartCluster(ids []string, q, n, r, w int) (*Cluster, error) {
 		}(cn.Server, lis)
 	}
 
-	return &Cluster{Nodes: clusterNodes, peers: peers}, nil
+	// 5) Start background maintenance (anti-entropy + hinted-handoff delivery).
+	stops := make([]func(), 0, len(clusterNodes))
+	for _, cn := range clusterNodes {
+		stop := cn.Node.StartBackground(10*time.Second, 2*time.Second)
+		stops = append(stops, stop)
+	}
+
+	return &Cluster{Nodes: clusterNodes, peers: peers, stops: stops}, nil
 }
 
 func (c *Cluster) Close() {
+	for _, stop := range c.stops {
+		if stop != nil {
+			stop()
+		}
+	}
 	for _, n := range c.Nodes {
 		n.Server.GracefulStop()
 	}

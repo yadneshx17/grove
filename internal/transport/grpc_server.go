@@ -2,9 +2,10 @@ package transport
 
 import (
 	"context"
-"maps"
+	"maps"
 
 	"github.com/yadneshx17/grove-db/internal/node"
+	"github.com/yadneshx17/grove-db/internal/ring"
 	"github.com/yadneshx17/grove-db/internal/types"
 	"github.com/yadneshx17/grove-db/internal/vclock"
 	"github.com/yadneshx17/grove-db/proto/grovedbpb"
@@ -82,6 +83,19 @@ func (s *GRPCServer) HintedPut(ctx context.Context, req *grovedbpb.HintedPutRequ
 		return nil, err
 	}
 	return &grovedbpb.HintedPutResponse{}, nil
+}
+
+func (s *GRPCServer) PartitionHashes(ctx context.Context, req *grovedbpb.PartitionHashesRequest) (*grovedbpb.PartitionHashesResponse, error) {
+	hashes, err := s.node.PartitionHashes(ctx, ring.PartitionID(req.GetPartitionId()))
+	if err != nil {
+		return nil, err
+	}
+	out := make([]*grovedbpb.KeyHash, 0, len(hashes))
+	for _, h := range hashes {
+		hh := h.Hash // copy
+		out = append(out, &grovedbpb.KeyHash{Key: string(h.Key), Hash: hh[:]})
+	}
+	return &grovedbpb.PartitionHashesResponse{Hashes: out}, nil
 }
 
 // ---------- conversions ----------
