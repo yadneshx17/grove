@@ -106,10 +106,15 @@ func StartCluster(ids []string, q, n, r, w int) (*Cluster, error) {
 		}(cn.Server, lis)
 	}
 
-	// 5) Start background maintenance (anti-entropy + hinted-handoff delivery).
+	// 5) Wire gossip peers and start background maintenance.
 	stops := make([]func(), 0, len(clusterNodes))
 	for _, cn := range clusterNodes {
-		stop := cn.Node.StartBackground(10*time.Second, 2*time.Second)
+		gp := make(map[string]node.GossipPeer, len(peerByID))
+		for id, p := range peerByID {
+			gp[id] = p
+		}
+		cn.Node.SetGossipPeers(gp)
+		stop := cn.Node.StartBackground(10*time.Second, 2*time.Second, 1*time.Second)
 		stops = append(stops, stop)
 	}
 

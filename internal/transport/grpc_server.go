@@ -3,6 +3,7 @@ package transport
 import (
 	"context"
 	"maps"
+	"time"
 
 	"github.com/yadneshx17/grove-db/internal/node"
 	"github.com/yadneshx17/grove-db/internal/ring"
@@ -98,6 +99,14 @@ func (s *GRPCServer) PartitionHashes(ctx context.Context, req *grovedbpb.Partiti
 	return &grovedbpb.PartitionHashesResponse{Hashes: out}, nil
 }
 
+func (s *GRPCServer) Gossip(ctx context.Context, req *grovedbpb.GossipRequest) (*grovedbpb.GossipResponse, error) {
+	members, err := s.node.Gossip(ctx, req.GetFromId(), fromProtoMembers(req.GetMembers()))
+	if err != nil {
+		return nil, err
+	}
+	return &grovedbpb.GossipResponse{Members: toProtoMembers(members)}, nil
+}
+
 // ---------- conversions ----------
 // map<string,uint64> <-> vclock.VClock
 
@@ -139,6 +148,32 @@ func toProtoVersions(versions []types.Version) []*grovedbpb.Version {
 	out := make([]*grovedbpb.Version, 0, len(versions))
 	for _, v := range versions {
 		out = append(out, toProtoVersion(v))
+	}
+	return out
+}
+
+func fromProtoMembers(in []*grovedbpb.MemberState) []node.Member {
+	out := make([]node.Member, 0, len(in))
+	for _, m := range in {
+		out = append(out, node.Member{
+			ID:       m.GetNodeId(),
+			Addr:     m.GetAddr(),
+			Alive:    m.GetAlive(),
+			LastSeen: time.Unix(m.GetLastSeenUnix(), 0),
+		})
+	}
+	return out
+}
+
+func toProtoMembers(in []node.Member) []*grovedbpb.MemberState {
+	out := make([]*grovedbpb.MemberState, 0, len(in))
+	for _, m := range in {
+		out = append(out, &grovedbpb.MemberState{
+			NodeId:       m.ID,
+			Addr:         m.Addr,
+			Alive:        m.Alive,
+			LastSeenUnix: m.LastSeen.Unix(),
+		})
 	}
 	return out
 }

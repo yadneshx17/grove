@@ -34,12 +34,13 @@ type Peer interface {
 }
 
 type Coordinator struct {
-	selfID string
-	ring   *ring.Ring
-	store  *storage.Storage
-	hints  *handoff.HintStore
-	peers  map[string]Peer // nodeID -> peer (may include self)
-	cfg    Config
+	selfID  string
+	ring    *ring.Ring
+	store   *storage.Storage
+	hints   *handoff.HintStore
+	peers   map[string]Peer // nodeID -> peer (may include self)
+	cfg     Config
+	isAlive func(string) bool // optional gossip-based liveness hint
 }
 
 func New(selfID string, r *ring.Ring, store *storage.Storage, hints *handoff.HintStore, peers map[string]Peer, cfg Config) (*Coordinator, error) {
@@ -309,6 +310,17 @@ func (c *Coordinator) PartitionHashes(partitionID ring.PartitionID) []merkle.Key
 	return out
 }
 
+func (c *Coordinator) SetLiveness(fn func(string) bool) {
+	c.isAlive = fn
+}
+
+func (c *Coordinator) peerAlive(nodeID string) bool {
+	if c.isAlive == nil {
+		return true
+	}
+	return c.isAlive(nodeID)
+}
+
 // PeerPartitionHashes fetches partition hashes from a peer (or self).
 func (c *Coordinator) PeerPartitionHashes(ctx context.Context, nodeID string, partitionID ring.PartitionID) ([]merkle.KeyHash, error) {
 	if nodeID == c.selfID {
@@ -344,6 +356,10 @@ func (c *Coordinator) RunAntiEntropyOnce(ctx context.Context) error {
 		local := c.PartitionHashes(partitionID)
 		for _, peerID := range pref {
 			if peerID == c.selfID {
+				continue
+			}
+			// Gossip is a liveness hint: skip peers marked dead, but still rely on RPC errors otherwise.
+			if !c.peerAlive(peerID) {
 				continue
 			}
 			remote, err := c.PeerPartitionHashes(ctx, peerID, partitionID)

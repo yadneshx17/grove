@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/yadneshx17/grove-db/internal/merkle"
+	"github.com/yadneshx17/grove-db/internal/node"
 	"github.com/yadneshx17/grove-db/internal/ring"
 	"github.com/yadneshx17/grove-db/internal/types"
 	"github.com/yadneshx17/grove-db/internal/vclock"
@@ -96,4 +97,16 @@ func (p *GRPCPeer) PartitionHashes(ctx context.Context, partitionID ring.Partiti
 		out = append(out, merkle.KeyHash{Key: types.Key(h.GetKey()), Hash: hash})
 	}
 	return out, nil
+}
+
+func (p *GRPCPeer) Gossip(ctx context.Context, fromID string, members []node.Member) ([]node.Member, error) {
+	req := &grovedbpb.GossipRequest{
+		FromId:  fromID,
+		Members: toProtoMembers(members),
+	}
+	resp, err := p.client.Gossip(ctx, req)
+	if err != nil {
+		return nil, err
+	}
+	return fromProtoMembers(resp.GetMembers()), nil
 }

@@ -665,6 +665,7 @@ func (x *ReplicaGetResponse) GetVersions() []*Version {
 	return nil
 }
 
+// Hinted Hand-off
 type HintedPutRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Key           string                 `protobuf:"bytes,1,opt,name=key,proto3" json:"key,omitempty"`
@@ -901,6 +902,170 @@ func (x *PartitionHashesResponse) GetHashes() []*KeyHash {
 	return nil
 }
 
+type MemberState struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	NodeId        string                 `protobuf:"bytes,1,opt,name=node_id,json=nodeId,proto3" json:"node_id,omitempty"`
+	Addr          string                 `protobuf:"bytes,2,opt,name=addr,proto3" json:"addr,omitempty"`
+	Alive         bool                   `protobuf:"varint,3,opt,name=alive,proto3" json:"alive,omitempty"`
+	LastSeenUnix  int64                  `protobuf:"varint,4,opt,name=last_seen_unix,json=lastSeenUnix,proto3" json:"last_seen_unix,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *MemberState) Reset() {
+	*x = MemberState{}
+	mi := &file_grovedb_proto_msgTypes[19]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *MemberState) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*MemberState) ProtoMessage() {}
+
+func (x *MemberState) ProtoReflect() protoreflect.Message {
+	mi := &file_grovedb_proto_msgTypes[19]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use MemberState.ProtoReflect.Descriptor instead.
+func (*MemberState) Descriptor() ([]byte, []int) {
+	return file_grovedb_proto_rawDescGZIP(), []int{19}
+}
+
+func (x *MemberState) GetNodeId() string {
+	if x != nil {
+		return x.NodeId
+	}
+	return ""
+}
+
+func (x *MemberState) GetAddr() string {
+	if x != nil {
+		return x.Addr
+	}
+	return ""
+}
+
+func (x *MemberState) GetAlive() bool {
+	if x != nil {
+		return x.Alive
+	}
+	return false
+}
+
+func (x *MemberState) GetLastSeenUnix() int64 {
+	if x != nil {
+		return x.LastSeenUnix
+	}
+	return 0
+}
+
+type GossipRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	FromId        string                 `protobuf:"bytes,1,opt,name=from_id,json=fromId,proto3" json:"from_id,omitempty"`
+	Members       []*MemberState         `protobuf:"bytes,2,rep,name=members,proto3" json:"members,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GossipRequest) Reset() {
+	*x = GossipRequest{}
+	mi := &file_grovedb_proto_msgTypes[20]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GossipRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GossipRequest) ProtoMessage() {}
+
+func (x *GossipRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_grovedb_proto_msgTypes[20]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GossipRequest.ProtoReflect.Descriptor instead.
+func (*GossipRequest) Descriptor() ([]byte, []int) {
+	return file_grovedb_proto_rawDescGZIP(), []int{20}
+}
+
+func (x *GossipRequest) GetFromId() string {
+	if x != nil {
+		return x.FromId
+	}
+	return ""
+}
+
+func (x *GossipRequest) GetMembers() []*MemberState {
+	if x != nil {
+		return x.Members
+	}
+	return nil
+}
+
+type GossipResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Members       []*MemberState         `protobuf:"bytes,1,rep,name=members,proto3" json:"members,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GossipResponse) Reset() {
+	*x = GossipResponse{}
+	mi := &file_grovedb_proto_msgTypes[21]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GossipResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GossipResponse) ProtoMessage() {}
+
+func (x *GossipResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_grovedb_proto_msgTypes[21]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GossipResponse.ProtoReflect.Descriptor instead.
+func (*GossipResponse) Descriptor() ([]byte, []int) {
+	return file_grovedb_proto_rawDescGZIP(), []int{21}
+}
+
+func (x *GossipResponse) GetMembers() []*MemberState {
+	if x != nil {
+		return x.Members
+	}
+	return nil
+}
+
 var File_grovedb_proto protoreflect.FileDescriptor
 
 const file_grovedb_proto_rawDesc = "" +
@@ -953,10 +1118,20 @@ const file_grovedb_proto_rawDesc = "" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x12\n" +
 	"\x04hash\x18\x02 \x01(\fR\x04hash\"C\n" +
 	"\x17PartitionHashesResponse\x12(\n" +
-	"\x06hashes\x18\x01 \x03(\v2\x10.grovedb.KeyHashR\x06hashes2m\n" +
+	"\x06hashes\x18\x01 \x03(\v2\x10.grovedb.KeyHashR\x06hashes\"v\n" +
+	"\vMemberState\x12\x17\n" +
+	"\anode_id\x18\x01 \x01(\tR\x06nodeId\x12\x12\n" +
+	"\x04addr\x18\x02 \x01(\tR\x04addr\x12\x14\n" +
+	"\x05alive\x18\x03 \x01(\bR\x05alive\x12$\n" +
+	"\x0elast_seen_unix\x18\x04 \x01(\x03R\flastSeenUnix\"X\n" +
+	"\rGossipRequest\x12\x17\n" +
+	"\afrom_id\x18\x01 \x01(\tR\x06fromId\x12.\n" +
+	"\amembers\x18\x02 \x03(\v2\x14.grovedb.MemberStateR\amembers\"@\n" +
+	"\x0eGossipResponse\x12.\n" +
+	"\amembers\x18\x01 \x03(\v2\x14.grovedb.MemberStateR\amembers2m\n" +
 	"\aGroveDB\x120\n" +
 	"\x03Put\x12\x13.grovedb.PutRequest\x1a\x14.grovedb.PutResponse\x120\n" +
-	"\x03Get\x12\x13.grovedb.GetRequest\x1a\x14.grovedb.GetResponse2\xd3\x03\n" +
+	"\x03Get\x12\x13.grovedb.GetRequest\x1a\x14.grovedb.GetResponse2\x8e\x04\n" +
 	"\tGroveNode\x12N\n" +
 	"\rCoordinatePut\x12\x1d.grovedb.CoordinatePutRequest\x1a\x1e.grovedb.CoordinatePutResponse\x12N\n" +
 	"\rCoordinateGet\x12\x1d.grovedb.CoordinateGetRequest\x1a\x1e.grovedb.CoordinateGetResponse\x12E\n" +
@@ -965,7 +1140,8 @@ const file_grovedb_proto_rawDesc = "" +
 	"\n" +
 	"ReplicaGet\x12\x1a.grovedb.ReplicaGetRequest\x1a\x1b.grovedb.ReplicaGetResponse\x12B\n" +
 	"\tHintedPut\x12\x19.grovedb.HintedPutRequest\x1a\x1a.grovedb.HintedPutResponse\x12T\n" +
-	"\x0fPartitionHashes\x12\x1f.grovedb.PartitionHashesRequest\x1a .grovedb.PartitionHashesResponseB:Z8github.com/yadneshx17/grove-db/proto/grovedbpb;grovedbpbb\x06proto3"
+	"\x0fPartitionHashes\x12\x1f.grovedb.PartitionHashesRequest\x1a .grovedb.PartitionHashesResponse\x129\n" +
+	"\x06Gossip\x12\x16.grovedb.GossipRequest\x1a\x17.grovedb.GossipResponseB:Z8github.com/yadneshx17/grove-db/proto/grovedbpb;grovedbpbb\x06proto3"
 
 var (
 	file_grovedb_proto_rawDescOnce sync.Once
@@ -979,7 +1155,7 @@ func file_grovedb_proto_rawDescGZIP() []byte {
 	return file_grovedb_proto_rawDescData
 }
 
-var file_grovedb_proto_msgTypes = make([]protoimpl.MessageInfo, 20)
+var file_grovedb_proto_msgTypes = make([]protoimpl.MessageInfo, 23)
 var file_grovedb_proto_goTypes = []any{
 	(*VClock)(nil),                  // 0: grovedb.VClock
 	(*Version)(nil),                 // 1: grovedb.Version
@@ -1000,10 +1176,13 @@ var file_grovedb_proto_goTypes = []any{
 	(*PartitionHashesRequest)(nil),  // 16: grovedb.PartitionHashesRequest
 	(*KeyHash)(nil),                 // 17: grovedb.KeyHash
 	(*PartitionHashesResponse)(nil), // 18: grovedb.PartitionHashesResponse
-	nil,                             // 19: grovedb.VClock.EntriesEntry
+	(*MemberState)(nil),             // 19: grovedb.MemberState
+	(*GossipRequest)(nil),           // 20: grovedb.GossipRequest
+	(*GossipResponse)(nil),          // 21: grovedb.GossipResponse
+	nil,                             // 22: grovedb.VClock.EntriesEntry
 }
 var file_grovedb_proto_depIdxs = []int32{
-	19, // 0: grovedb.VClock.entries:type_name -> grovedb.VClock.EntriesEntry
+	22, // 0: grovedb.VClock.entries:type_name -> grovedb.VClock.EntriesEntry
 	0,  // 1: grovedb.Version.clock:type_name -> grovedb.VClock
 	0,  // 2: grovedb.PutRequest.context_clock:type_name -> grovedb.VClock
 	1,  // 3: grovedb.GetResponse.versions:type_name -> grovedb.Version
@@ -1013,27 +1192,31 @@ var file_grovedb_proto_depIdxs = []int32{
 	1,  // 7: grovedb.ReplicaGetResponse.versions:type_name -> grovedb.Version
 	1,  // 8: grovedb.HintedPutRequest.version:type_name -> grovedb.Version
 	17, // 9: grovedb.PartitionHashesResponse.hashes:type_name -> grovedb.KeyHash
-	2,  // 10: grovedb.GroveDB.Put:input_type -> grovedb.PutRequest
-	4,  // 11: grovedb.GroveDB.Get:input_type -> grovedb.GetRequest
-	6,  // 12: grovedb.GroveNode.CoordinatePut:input_type -> grovedb.CoordinatePutRequest
-	8,  // 13: grovedb.GroveNode.CoordinateGet:input_type -> grovedb.CoordinateGetRequest
-	10, // 14: grovedb.GroveNode.ReplicaPut:input_type -> grovedb.ReplicaPutRequest
-	12, // 15: grovedb.GroveNode.ReplicaGet:input_type -> grovedb.ReplicaGetRequest
-	14, // 16: grovedb.GroveNode.HintedPut:input_type -> grovedb.HintedPutRequest
-	16, // 17: grovedb.GroveNode.PartitionHashes:input_type -> grovedb.PartitionHashesRequest
-	3,  // 18: grovedb.GroveDB.Put:output_type -> grovedb.PutResponse
-	5,  // 19: grovedb.GroveDB.Get:output_type -> grovedb.GetResponse
-	7,  // 20: grovedb.GroveNode.CoordinatePut:output_type -> grovedb.CoordinatePutResponse
-	9,  // 21: grovedb.GroveNode.CoordinateGet:output_type -> grovedb.CoordinateGetResponse
-	11, // 22: grovedb.GroveNode.ReplicaPut:output_type -> grovedb.ReplicaPutResponse
-	13, // 23: grovedb.GroveNode.ReplicaGet:output_type -> grovedb.ReplicaGetResponse
-	15, // 24: grovedb.GroveNode.HintedPut:output_type -> grovedb.HintedPutResponse
-	18, // 25: grovedb.GroveNode.PartitionHashes:output_type -> grovedb.PartitionHashesResponse
-	18, // [18:26] is the sub-list for method output_type
-	10, // [10:18] is the sub-list for method input_type
-	10, // [10:10] is the sub-list for extension type_name
-	10, // [10:10] is the sub-list for extension extendee
-	0,  // [0:10] is the sub-list for field type_name
+	19, // 10: grovedb.GossipRequest.members:type_name -> grovedb.MemberState
+	19, // 11: grovedb.GossipResponse.members:type_name -> grovedb.MemberState
+	2,  // 12: grovedb.GroveDB.Put:input_type -> grovedb.PutRequest
+	4,  // 13: grovedb.GroveDB.Get:input_type -> grovedb.GetRequest
+	6,  // 14: grovedb.GroveNode.CoordinatePut:input_type -> grovedb.CoordinatePutRequest
+	8,  // 15: grovedb.GroveNode.CoordinateGet:input_type -> grovedb.CoordinateGetRequest
+	10, // 16: grovedb.GroveNode.ReplicaPut:input_type -> grovedb.ReplicaPutRequest
+	12, // 17: grovedb.GroveNode.ReplicaGet:input_type -> grovedb.ReplicaGetRequest
+	14, // 18: grovedb.GroveNode.HintedPut:input_type -> grovedb.HintedPutRequest
+	16, // 19: grovedb.GroveNode.PartitionHashes:input_type -> grovedb.PartitionHashesRequest
+	20, // 20: grovedb.GroveNode.Gossip:input_type -> grovedb.GossipRequest
+	3,  // 21: grovedb.GroveDB.Put:output_type -> grovedb.PutResponse
+	5,  // 22: grovedb.GroveDB.Get:output_type -> grovedb.GetResponse
+	7,  // 23: grovedb.GroveNode.CoordinatePut:output_type -> grovedb.CoordinatePutResponse
+	9,  // 24: grovedb.GroveNode.CoordinateGet:output_type -> grovedb.CoordinateGetResponse
+	11, // 25: grovedb.GroveNode.ReplicaPut:output_type -> grovedb.ReplicaPutResponse
+	13, // 26: grovedb.GroveNode.ReplicaGet:output_type -> grovedb.ReplicaGetResponse
+	15, // 27: grovedb.GroveNode.HintedPut:output_type -> grovedb.HintedPutResponse
+	18, // 28: grovedb.GroveNode.PartitionHashes:output_type -> grovedb.PartitionHashesResponse
+	21, // 29: grovedb.GroveNode.Gossip:output_type -> grovedb.GossipResponse
+	21, // [21:30] is the sub-list for method output_type
+	12, // [12:21] is the sub-list for method input_type
+	12, // [12:12] is the sub-list for extension type_name
+	12, // [12:12] is the sub-list for extension extendee
+	0,  // [0:12] is the sub-list for field type_name
 }
 
 func init() { file_grovedb_proto_init() }
@@ -1047,7 +1230,7 @@ func file_grovedb_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_grovedb_proto_rawDesc), len(file_grovedb_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   20,
+			NumMessages:   23,
 			NumExtensions: 0,
 			NumServices:   2,
 		},

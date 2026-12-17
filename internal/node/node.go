@@ -2,6 +2,7 @@ package node
 
 import (
 	"context"
+	"sync"
 	"time"
 
 	"github.com/yadneshx17/grove-db/internal/coordinator"
@@ -13,6 +14,18 @@ import (
 	"github.com/yadneshx17/grove-db/internal/vclock"
 )
 
+type Member struct {
+	ID       string
+	Addr     string
+	Alive    bool
+	LastSeen time.Time
+	Failures int // local-only
+}
+
+type GossipPeer interface {
+	Gossip(ctx context.Context, fromID string, members []Member) ([]Member, error)
+}
+
 // Node is a GroveDB node: identity + local storage + coordinator.
 type Node struct {
 	ID    string
@@ -20,19 +33,29 @@ type Node struct {
 	Store *storage.Storage
 	Coord *coordinator.Coordinator
 	Hints *handoff.HintStore
+
+	mu          sync.Mutex
+	members     map[string]*Member
+	gossipPeers map[string]GossipPeer
 }
 
 func NewNode(id, addr string, store *storage.Storage, coord *coordinator.Coordinator, hints *handoff.HintStore) *Node {
 	if hints == nil {
 		hints = handoff.NewHintStore()
 	}
-	return &Node{
-		ID:    id,
-		Addr:  addr,
-		Store: store,
-		Coord: coord,
-		Hints: hints,
+	n := &Node{
+		ID:      id,
+		Addr:    addr,
+		Store:   store,
+		Coord:   coord,
+		Hints:   hints,
+		members: make(map[string]*Member),
 	}
+	n.members[id] = &Member{ID: id, Addr: addr, Alive: true, LastSeen: time.Now()}
+	if coord != nil {
+		coord.SetLiveness(n.IsAlive)
+	}
+	return n
 }
 
 // Public client API.
@@ -79,6 +102,10 @@ func (n *Node) HintedPut(_ context.Context, key types.Key, version types.Version
 func (n *Node) DeliverHintsOnce(ctx context.Context) int {
 	delivered := 0
 	for _, target := range n.Hints.Targets() {
+		// Gossip liveness hint: skip targets known dead; retry on next tick.
+		if !n.IsAlive(target) {
+			continue
+		}
 		for _, hint := range n.Hints.GetByTarget(target) {
 			if err := n.Coord.SendReplica(ctx, target, hint.Key, hint.Version); err != nil {
 				continue
@@ -104,8 +131,9 @@ func (n *Node) RunAntiEntropyOnce(ctx context.Context) error {
 // StartBackground starts periodic maintenance loops.
 // - anti-entropy: pulls divergent replicas for partitions this node owns/replicates
 // - hinted handoff delivery: retries pending hints to recovered home nodes
+// - gossip: exchanges membership/liveness state with peers
 // Returns a stop function.
-func (n *Node) StartBackground(antiEntropyEvery, hintDeliveryEvery time.Duration) func() {
+func (n *Node) StartBackground(antiEntropyEvery, hintDeliveryEvery, gossipEvery time.Duration) func() {
 	ctx, cancel := context.WithCancel(context.Background())
 
 	if antiEntropyEvery > 0 {
@@ -133,6 +161,21 @@ func (n *Node) StartBackground(antiEntropyEvery, hintDeliveryEvery time.Duration
 					return
 				case <-t.C:
 					_ = n.DeliverHintsOnce(ctx)
+				}
+			}
+		}()
+	}
+
+	if gossipEvery > 0 {
+		go func() {
+			t := time.NewTicker(gossipEvery)
+			defer t.Stop()
+			for {
+				select {
+				case <-ctx.Done():
+					return
+				case <-t.C:
+					n.RunGossipOnce(ctx)
 				}
 			}
 		}()

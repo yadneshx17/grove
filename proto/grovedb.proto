@@ -17,7 +17,7 @@ message Version {
 
 // ---------- Public client API ----------
 
-service GroveDBService {
+service GroveDB {
   rpc Put(PutRequest) returns (PutResponse);
   rpc Get(GetRequest) returns (GetResponse);
 }
@@ -42,7 +42,7 @@ message GetResponse {
 
 // ---------- Internal node-to-node API ----------
 
-service GroveNodeService {
+service GroveNode {
   // Forwarded public request: receiving node coordinates if in preference list.
   rpc CoordinatePut(CoordinatePutRequest) returns (CoordinatePutResponse);
   rpc CoordinateGet(CoordinateGetRequest) returns (CoordinateGetResponse);
@@ -56,6 +56,9 @@ service GroveNodeService {
 
   // Anti-entropy: return per-key hashes for a partition.
   rpc PartitionHashes(PartitionHashesRequest) returns (PartitionHashesResponse);
+
+  // Gossip: exchange membership/liveness state.
+  rpc Gossip(GossipRequest) returns (GossipResponse);
 }
 
 message CoordinatePutRequest {
@@ -89,6 +92,8 @@ message ReplicaGetResponse {
   repeated Version versions = 1;
 }
 
+
+// Hinted Hand-off
 message HintedPutRequest {
     string key = 1;
     Version version = 2;
@@ -108,4 +113,22 @@ message KeyHash {
 
 message PartitionHashesResponse {
   repeated KeyHash hashes = 1;
+}
+
+
+// Gossip
+message MemberState {
+  string node_id = 1;
+  string addr = 2;
+  bool alive = 3;
+  int64 last_seen_unix = 4;
+}
+
+message GossipRequest {
+  string from_id = 1;
+  repeated MemberState members = 2;
+}
+
+message GossipResponse {
+  repeated MemberState members = 1;
 }
